@@ -1,4 +1,4 @@
-"""Smoke test for --listen-port while the original regular-mode listener is occupied.
+"""Test default 8080 and a manually selected --listen-port with a busy original port.
 
 Linux, Python 3.10+ and mitmweb 12.3.2. Only synthetic loopback HTTP.
 python3 smoke_ports.py --mitmweb /path/to/mitmweb
@@ -21,6 +21,7 @@ import threading
 import time
 
 HOST = '127.0.0.1'
+DEFAULT_PROXY = 8080
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -49,13 +50,15 @@ def server(port, body):
             t.join(3)
 
 
-def choose_port(first=8080):
+def default_available():
     with socket.socket() as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
-            s.bind((HOST, first))
+            s.bind((HOST, DEFAULT_PROXY))
+            s.listen()
         except OSError:
-            s.bind((HOST, 0))
-        return s.getsockname()[1]
+            return False
+        return True
 
 
 def get(port, path, auth=None):
@@ -76,9 +79,11 @@ def check(test, message):
         raise AssertionError(message)
 
 
-def run(executable, root, original, origin):
+def run(executable, root, original, origin, requested_port):
     with socket.socket() as a, socket.socket() as b:
-        a.bind((HOST, 0))
+        a.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        a.bind((HOST, requested_port))
+        a.listen()
         b.bind((HOST, 0))
         proxy, web = a.getsockname()[1], b.getsockname()[1]
     old = original.server_port
@@ -107,10 +112,17 @@ def request(flow):
     def monitor():
         pattern = re.compile(r'Web server listening at http://127\.0\.0\.1:' + str(web) +
                              r'/\?token=([0-9a-f]{32})')
+        proxy_ready, token = False, None
         for line in proc.stdout:
+            if f'HTTP(S) proxy listening at {HOST}:{proxy}.' in line:
+                proxy_ready = True
             match = pattern.search(line)
             if match:
-                ready.put(match[1])
+                token = match[1]
+            # Only contact the port once this process has confirmed its bind.
+            if proxy_ready and token:
+                ready.put(token)
+                token = None
         ready.put(None)
 
     t = threading.Thread(target=monitor, daemon=True)
@@ -171,9 +183,15 @@ def main():
     args = parser.parse_args()
     if not args.mitmweb:
         parser.error('set --mitmweb to the executable')
-    with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as temp:
-        with server(choose_port(), b'original') as original, server(0, b'live') as origin:
-            run(str(Path(args.mitmweb).resolve()), Path(temp), original, origin)
+    for requested_port in (0, DEFAULT_PROXY):
+        available = default_available()
+        if requested_port and not available:
+            print('SKIP default port 8080 unavailable, existing listener left untouched')
+            continue
+        occupied_port = DEFAULT_PROXY if not requested_port and available else 0
+        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as temp:
+            with server(occupied_port, b'original') as original, server(0, b'live') as origin:
+                run(str(Path(args.mitmweb).resolve()), Path(temp), original, origin, requested_port)
 
 
 if __name__ == '__main__':

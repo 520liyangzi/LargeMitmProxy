@@ -32,11 +32,19 @@ namespace MitmDesk {
             foreach (string bad in new[] { null, "", " ", "0", "-1", "+1", "1.0", "65536", "2147483648", "80 -s" })
                 Expect(!LaunchPorts.Parse(bad, out port), "invalid port " + bad);
             Expect(LaunchPorts.Choose("0", out error) == null && !string.IsNullOrEmpty(error), "invalid port message");
-            int proxy = LaunchPorts.Suggest();
-            Expect(proxy > 0 && proxy <= 65535 && proxy != 8080 && proxy != 8081, "suggested proxy");
+            Expect(LaunchPorts.DefaultProxy == 8080, "always default to 8080");
+            var initial = LaunchPorts.Choose(LaunchPorts.DefaultProxy.ToString(), out error);
+            if (initial != null) {
+                Expect(initial.Proxy == 8080 && initial.Web != 8080 && initial.Switches().StartsWith(" --listen-port 8080 "),
+                    "default CLI proxy must be 8080");
+            } else {
+                Expect(error.Contains("8080"), "busy default must not silently switch");
+            }
+            int proxy;
             using (var busy = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp)) {
                 busy.ExclusiveAddressUse = true;
-                busy.Bind(new IPEndPoint(IPAddress.Loopback, proxy));
+                busy.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+                proxy = ((IPEndPoint)busy.LocalEndPoint).Port;
                 busy.Listen(1);
                 Expect(LaunchPorts.Choose(proxy.ToString(), out error) == null &&
                        error.Contains(proxy.ToString()), "occupied proxy rejected by number");
@@ -69,14 +77,6 @@ namespace MitmDesk {
             else
                 Expect(error.Contains("8081"), "unavailable 8081 rejected as proxy");
 
-            string state = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".txt");
-            try {
-                Expect(LaunchPorts.Last(state) == 8888, "first proxy port");
-                File.WriteAllText(state, "65536");
-                Expect(LaunchPorts.Last(state) == 8888, "invalid saved port falls back");
-                ports.Remember(state);
-                Expect(LaunchPorts.Last(state) == proxy && File.ReadAllText(state) == proxy.ToString(), "remember proxy only");
-            } finally { if (File.Exists(state)) File.Delete(state); }
             return ports;
         }
 
@@ -110,7 +110,6 @@ namespace MitmDesk {
             Expect(!SessionInfo.SameOrigin(home, "http://127.0.0.1.example.invalid:9081/"), "wrong host");
             Expect(!SessionInfo.SameOrigin(home, "file:///test.txt"), "file navigation");
             CheckTray();
-            EmulatorChecks.Run(Expect);
             LaunchPorts ports = CheckPorts();
             string failure = SessionInfo.Failure("[WinError 10048]", false, ports);
             Expect(failure.Contains("端口被占用") && failure.Contains(ports.Proxy.ToString()) &&

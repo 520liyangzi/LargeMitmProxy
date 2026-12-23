@@ -7,8 +7,6 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
-using System.Net;
-using System.Net.NetworkInformation;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -19,13 +17,12 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("MitmDesk")]
 [assembly: AssemblyProduct("MitmDesk")]
 [assembly: AssemblyDescription("Independent Windows desktop window for an installed mitmweb")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
 
 namespace MitmDesk {
     internal static class Program {
         internal static readonly string Data = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MitmDesk");
-        internal static readonly string Recovery = Path.Combine(Data, "ldplayer-restore.txt");
         internal static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
 
         [STAThread]
@@ -50,18 +47,15 @@ namespace MitmDesk {
         static void Run(EventWaitHandle wake) {
             // Capture launch modifiers before users release them in the port picker.
             Keys modifiers = Control.ModifierKeys;
-            string savedPort = Path.Combine(Data, "proxy-port.txt");
             bool loaderSet = false;
             // A fresh launch always asks for a port. Only an in-process script
             // restart reuses the selection without reopening the port picker.
             do {
                 var policy = new TrayPolicy();
                 LaunchPorts ports;
-                ProxyLease lease;
-                using (var dialog = new PortDialog(LaunchPorts.Last(savedPort), wake)) {
+                using (var dialog = new PortDialog(wake)) {
                     if (dialog.ShowDialog() != DialogResult.OK) return;
                     ports = dialog.Choice;
-                    lease = dialog.Lease;
                     if (dialog.ScriptsEdited) modifiers &= ~Keys.Control;
                 }
                 if (!loaderSet) {
@@ -69,27 +63,16 @@ namespace MitmDesk {
                     loaderSet = true;
                 }
                 bool restart, reopen;
-                try {
-                    do {
-                        using (var session = new NativeSession())
-                        using (var form = new DeskForm(session, wake, ports, policy, modifiers, lease)) {
-                            modifiers = Keys.None;
-                            Application.Run(form);
-                            restart = form.RestartRequested;
-                            reopen = !restart && form.CanReopen;
-                        }
-                    } while (restart);
-                } finally {
-                    if (lease != null) {
-                        try { lease.Finish(); }
-                        catch (Exception ex) {
-                            MessageBox.Show(ex.Message + (File.Exists(Recovery) ?
-                                "\n请连接原实例，重新打开 MitmDesk 并点击“恢复上次代理”。" : ""),
-                                "雷电模拟器 · 退出", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        }
+                do {
+                    using (var session = new NativeSession())
+                    using (var form = new DeskForm(session, wake, ports, policy, modifiers)) {
+                        modifiers = Keys.None;
+                        Application.Run(form);
+                        restart = form.RestartRequested;
+                        reopen = !restart && form.CanReopen && wake.WaitOne(0);
                     }
-                }
-                if (!reopen || !wake.WaitOne(0)) return;
+                } while (restart);
+                if (!reopen) return;
             } while (true);
         }
 
@@ -156,11 +139,7 @@ namespace MitmDesk {
         readonly ContextMenuStrip trayMenu = new ContextMenuStrip();
         bool exitRequested;
         const int ExitCommand = 0x2150;
-        readonly ProxyLease lease;
-        readonly ToolStripItem retrySync;
-        string emulatorStatus = "", scriptTitle = "";
-        bool syncing;
-        string Caption { get { return "MitmDesk  ·  代理端口 " + ports.Proxy + emulatorStatus; } }
+        string Caption { get { return "MitmDesk  ·  代理端口 " + ports.Proxy; } }
         readonly string scriptSettings = Path.Combine(Program.Data, "scripts-v1.txt");
         bool editing, menuRequested, resetList;
         const int ScriptCommand = 0x2140;
@@ -172,8 +151,7 @@ namespace MitmDesk {
         string lastScreen = "";
         readonly string layoutFile = Path.Combine(Program.Data, "window.txt");
 
-        internal DeskForm(NativeSession session, EventWaitHandle wake, LaunchPorts ports, TrayPolicy policy, Keys modifiers, ProxyLease lease) {
-            this.lease = lease;
+        internal DeskForm(NativeSession session, EventWaitHandle wake, LaunchPorts ports, TrayPolicy policy, Keys modifiers) {
             this.ports = ports;
             trayPolicy = policy;
             pick = (modifiers & Keys.Shift) != 0;
@@ -239,10 +217,6 @@ namespace MitmDesk {
             trayMenu.Items.Add("脚本管理…", null, delegate {
                 if (!closing && !failed && !editing) { RestoreDesk(); QueueScriptMenu(); }
             });
-            if (lease != null) {
-                retrySync = trayMenu.Items.Add("重试雷电同步", null, delegate { SyncEmulator(); });
-                retrySync.Enabled = false;
-            }
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add("退出 MitmDesk", null, delegate { BeginInvoke(new Action(ExitDesk)); });
             trayMenu.Opening += delegate(object s, CancelEventArgs e) {
@@ -276,8 +250,7 @@ namespace MitmDesk {
         }
 
         void RefreshTray() {
-            string summary = "MitmDesk · 端口 " + ports.Proxy + emulatorStatus;
-            tray.Text = summary + (Visible ? " · 双击显示" : " · 后台运行");
+            tray.Text = "MitmDesk · 端口 " + ports.Proxy + (Visible ? " · 双击显示主窗口" : " · 后台运行，双击恢复");
         }
 
         void ExitDesk() {
@@ -348,8 +321,7 @@ namespace MitmDesk {
                             RestartRequested = true;
                             Close();
                         } else if (result == DialogResult.Yes) {
-                            scriptTitle = "  ·  脚本更改将在下次启动时生效";
-                            Text = Caption + scriptTitle;
+                            Text = Caption + "  ·  脚本更改将在下次启动时生效";
                             scriptSummary.Text = "当前脚本保持不变  ·  新列表下次启动生效";
                         }
                     }
@@ -384,8 +356,7 @@ namespace MitmDesk {
             string[] paths = ScriptSet.Active(entries);
             string description = paths.Length == 0 ? "" : (paths.Length == 1 ?
                 "  ·  -s " + Path.GetFileName(paths[0]) : "  ·  -s × " + paths.Length);
-            scriptTitle = description;
-            Text = Caption + scriptTitle;
+            Text = Caption + description;
             scriptSummary.Text = paths.Length == 0 ? "修改请求头、Mock 接口响应  ·  Ctrl+Shift+S"
                 : "启动脚本 " + paths.Length + " 个  ·  " + Path.GetFileName(paths[0]) + (paths.Length > 1 ? " 等" : "");
             return paths;
@@ -458,11 +429,9 @@ namespace MitmDesk {
                     if ((e.IsSuccess || e.HttpStatusCode == 403) && SessionInfo.SameOrigin(home, core.Source)) {
                         loaded = true;
                         scriptsButton.Enabled = true;
-                        ports.Remember(Path.Combine(Program.Data, "proxy-port.txt"));
                         RefreshTray();
                         status.Visible = false;
                         if (Visible) web.Focus();
-                        if (lease != null) BeginInvoke(new Action(SyncEmulator));
                     } else if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) {
                         var error = e.WebErrorStatus;
                         BeginInvoke(new Action(() => Fail("本地页面加载失败。请检查 mitmweb 是否正常运行。\n\n" + error)));
@@ -490,43 +459,6 @@ namespace MitmDesk {
             } catch (Exception ex) {
                 Fail("初始化失败。请确认完整解压，并已安装 WebView2 运行时。\n\n" + ex.GetType().Name + "  (0x" + ex.HResult.ToString("X8") + ")");
             }
-        }
-
-        void ShowSyncStatus(string message) {
-            emulatorStatus = "  ·  雷电" + message;
-            Text = Caption + scriptTitle;
-            RefreshTray();
-        }
-
-        async void SyncEmulator() {
-            if (lease == null || !loaded || closing || failed || syncing || IsDisposed) return;
-            syncing = true;
-            retrySync.Enabled = false;
-            ShowSyncStatus("同步中…");
-            try {
-                await Task.Run(delegate {
-                    // An explicit mode@port can override --listen-port. Avoid
-                    // redirecting the device when the requested port is absent.
-                    foreach (var endpoint in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners()) {
-                        if (endpoint.Port == ports.Proxy && !IPAddress.IsLoopback(endpoint.Address)) {
-                            lease.Apply();
-                            return;
-                        }
-                    }
-                    throw new IOException("未找到可供模拟器使用的代理监听端口，请检查 mitmweb 的 mode 和 listen_host。");
-                });
-                if (!closing && !failed && !IsDisposed) ShowSyncStatus("已同步 " + lease.Target);
-            } catch (Exception error) {
-                if (closing || failed || IsDisposed) return;
-                ShowSyncStatus("同步失败");
-                retrySync.Enabled = true;
-                string message = error.Message + "\n抓包服务仍在运行。请从托盘选择“重试雷电同步”，或手动设置代理。";
-                if (Visible && !editing) MessageBox.Show(this, message, "雷电模拟器", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                else {
-                    try { tray.ShowBalloonTip(5000, "雷电同步失败", message, ToolTipIcon.Warning); }
-                    catch (Win32Exception) {}
-                }
-            } finally { syncing = false; }
         }
 
         bool ready, navigating;
@@ -588,11 +520,6 @@ namespace MitmDesk {
                 timer.Tick += delegate { timer.Stop(); session.Dispose(); };
                 timer.Interval = 5000;
                 timer.Start();
-            }
-            if (lease != null) {
-                // Restore even if the user leaves the error prompt open.
-                try { lease.Finish(); }
-                catch (Exception ex) { message += "\n\n雷电代理恢复提示\n" + ex.Message; }
             }
             MessageBox.Show(this, message, "MitmDesk", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             Close();

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Globalization;
-using System.IO;
 using System.Net;
 using System.Net.Sockets;
 
@@ -19,7 +18,7 @@ namespace MitmDesk {
     }
 
     internal sealed class LaunchPorts {
-        internal const int FirstPort = 8888;
+        internal const int DefaultProxy = 8080;
         internal const int DefaultWeb = 8081;
         internal readonly int Proxy, Web;
         private LaunchPorts(int proxy, int web) { Proxy = proxy; Web = web; }
@@ -27,19 +26,6 @@ namespace MitmDesk {
         internal static bool Parse(string text, out int port) {
             return int.TryParse((text ?? "").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port)
                 && port >= 1 && port <= 65535;
-        }
-
-        internal static int Last(string file) {
-            int port;
-            try {
-                if (File.Exists(file) && Parse(File.ReadAllText(file), out port)) return port;
-            } catch (IOException) {} catch (UnauthorizedAccessException) {}
-            return FirstPort;
-        }
-
-        internal void Remember(string file) {
-            try { File.WriteAllText(file, Proxy.ToString(CultureInfo.InvariantCulture)); }
-            catch (IOException) {} catch (UnauthorizedAccessException) {}
         }
 
         // Use a bind, never a connection to an unknown service. Release the test
@@ -54,24 +40,12 @@ namespace MitmDesk {
             } catch { socket.Dispose(); throw; }
         }
 
-        static int ProbeProxy(int port) {
+        static void ProbeProxy(int port) {
             using (var v4 = Bind(IPAddress.Any, port)) {
-                int actual = ((IPEndPoint)v4.LocalEndPoint).Port;
                 if (Socket.OSSupportsIPv6) {
-                    using (var v6 = Bind(IPAddress.IPv6Any, actual)) { }
+                    using (var v6 = Bind(IPAddress.IPv6Any, port)) { }
                 }
-                return actual;
             }
-        }
-
-        internal static int Suggest() {
-            for (int i = 0; i < 8; i++) {
-                try {
-                    int candidate = ProbeProxy(0);
-                    if (candidate != DefaultWeb && candidate != 8080) return candidate;
-                } catch (SocketException) {}
-            }
-            return 0;
         }
 
         static int PickWeb(int proxy) {
@@ -83,7 +57,7 @@ namespace MitmDesk {
             for (int i = 0; i < 8; i++) {
                 using (var web = Bind(IPAddress.Loopback, 0)) {
                     int n = ((IPEndPoint)web.LocalEndPoint).Port;
-                    if (n != proxy && n != 8080) return n;
+                    if (n != proxy && n != DefaultProxy) return n;
                 }
             }
             throw new SocketException((int)SocketError.AddressAlreadyInUse);
@@ -97,7 +71,7 @@ namespace MitmDesk {
             }
             try { ProbeProxy(port); }
             catch (SocketException) {
-                error = "端口 " + port + " 已被占用或不可用，请换一个。";
+                error = "端口 " + port + " 已被占用或不可用，请检查后重试。";
                 return null;
             }
             try {

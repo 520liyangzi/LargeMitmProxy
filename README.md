@@ -1,4 +1,4 @@
-# MitmDesk 1.3
+# MitmDesk 1.4
 
 MitmDesk 是一个 Windows 桌面启动器。双击并确认代理端口后，它在后台启动本机的 `mitmweb`，用 WebView2 在独立窗口中显示原版抓包页面。启动时无需打开 CMD，也不会新建浏览器标签页。
 
@@ -10,30 +10,15 @@ MitmDesk 是一个 Windows 桌面启动器。双击并确认代理端口后，�
 
 1. 若已有 MitmDesk 或 mitmweb 在运行，请先保存需要的抓包记录并退出旧实例，避免端口冲突。
 2. 完整解压，保留 `MitmDesk.exe.config` 和 `lib` 文件夹，双击 **MitmDesk.exe**。
-3. 每次新启动都要确认**代理端口**。首次预填 **8888**，可改为 1～65535，之后预填上次成功启动的端口。确认时会检查占用情况，冲突时可手动更换或点“推荐可用端口”。取消则不启动代理。
-4. 雷电用户可在启动前勾选 **雷电模拟器 · 自动同步代理**，按下方步骤设置。默认关闭，此时需手动将模拟器 Wi-Fi 代理端口改为上一步选定的值。
-5. 点击 **启动抓包**。如果没有自动找到 mitmweb，请选择原来的 `mitmweb.exe`。程序会记住路径。沿用同一套配置和 CA 时，改端口无需重装证书。Windows 系统代理保持不变。
+3. 每次启动默认使用代理端口 **8080**，按 **Enter** 或点 **启动抓包** 即可。可手动输入其他端口，仅对本次运行生效。端口被占用时会提示，不会自动切换。
+4. 如果没有自动找到 mitmweb，请选择原来的 `mitmweb.exe`。程序会记住路径。
+5. 模拟器 Wi-Fi 的手动代理填电脑 IP 和端口 **8080**。如本次手动改过端口，请与窗口标题中的端口保持一致。程序不会修改模拟器或 Windows 的代理设置。
 
 管理页仅监听 `127.0.0.1`，默认用 **8081**，冲突时自动换端口。模拟器请勿使用管理端口。选定的代理端口通过 `--listen-port` 覆盖 `config.yaml` 的 `listen_port`。若在 `mode` 中显式指定了 `@端口`，该模式优先使用自己的端口。
 
 > **调试配置**
 >
 > 默认沿用 `--ssl-insecure`，会跳过上游服务器 TLS 证书校验。请仅在受控测试环境使用。在 [MitmDesk.exe.config](MitmDesk.exe.config) 中将 `sslInsecure` 设为 `false`，重新启动即可恢复校验。
-
-## 雷电模拟器自动同步代理
-
-启用后，每次启动只需确认抓包端口。MitmDesk 通过 ADB 临时设置所选实例的 **Android 全局代理**，优先于 Wi-Fi 手动代理。Wi-Fi 页面仍会显示原来的 IP 和端口。
-
-1. 在雷电设置中将 **ADB 调试** 设为 **开启本地连接**，重启模拟器。若弹出调试授权，请确认连接来自自己的电脑。多开时可参考[雷电官方 ADB 说明](https://help.ldmnq.com/docs/LD9adbserver)核对设备号。
-2. 在 MitmDesk 启动页勾选 **雷电模拟器 · 自动同步代理**。确认 `adb.exe` 路径，未找到时从雷电安装目录或 Android SDK 中选择。点击 **刷新实例**，选中目标实例。
-3. 核对 **电脑 IPv4**，填入之前在雷电 Wi-Fi 手动代理中能用的电脑 IP，不带端口。可点 **读取 Wi-Fi 代理** 重新读取。点 **保存并启用**，下次会记住选择。更换实例或 IP 时，点启动页的 **设置**。
-4. 启动抓包后，标题栏显示雷电同步的 `IP:端口`。在模拟器里访问测试页面，确认抓包列表有新请求。同步失败时，检查实例和 ADB 授权后，右键托盘图标选择 **重试雷电同步**。
-
-收起到托盘或在脚本管理中“保存并重启”会保留同步。请保持模拟器在线。选择 **退出 MitmDesk** 时，程序会恢复原全局代理。若程序异常退出或恢复失败，下次启动时连接原实例并点 **恢复上次代理**。恢复前只能手动配置代理。
-
-> **退出后想让模拟器直连？** 退出后，原来的 Wi-Fi 手动代理可能再次生效。旧端口已停用时，模拟器可能断网。如果原来没有全局代理，请先确认同步成功，记下电脑 IP，再把雷电 Wi-Fi 代理设为“无”。
-
-若原全局代理配置了 PAC 脚本或排除列表等复杂规则，MitmDesk 会拒绝写入。自行设置代理或忽略系统代理的应用可能无法抓包。设置和待恢复记录分别存放在 `%LOCALAPPDATA%\MitmDesk` 下的 `ldplayer-settings.txt` 和 `ldplayer-restore.txt`。恢复前请保留记录。
 
 ## 常用操作
 
@@ -63,7 +48,7 @@ MitmDesk 是一个 Windows 桌面启动器。双击并确认代理端口后，�
 在“脚本管理”中点“添加脚本”，也可把可信的 `.py` 文件拖进列表。勾选后，启动设置页会显示已选数量，抓包时顶部显示本次传入的脚本数量。启动器会记住路径和顺序，每个勾选项对应一个 `-s` 参数。例如选择两个文件后，实际启动命令相当于下面这一行。
 
 ```bat
-mitmweb --ssl-insecure --no-web-open-browser --web-host 127.0.0.1 --listen-port 8888 --web-port 8081 -s "D:\Mock Scripts\a.py" -s "D:\Mock Scripts\b.py"
+mitmweb --ssl-insecure --no-web-open-browser --web-host 127.0.0.1 --listen-port 8080 --web-port 8081 -s "D:\Mock Scripts\a.py" -s "D:\Mock Scripts\b.py"
 ```
 
 - **修改脚本内容**时，保存文件后由 mitmweb 自动重载。可以发送一条新请求验证。
@@ -74,6 +59,6 @@ mitmweb --ssl-insecure --no-web-open-browser --web-host 127.0.0.1 --listen-port 
 
 在 Windows 上运行 [src/build-local.cmd](src/build-local.cmd)。它使用 .NET Framework 4.8 的 C# 编译器和仓库中的 WebView2 组件，在仓库根目录生成 `MitmDesk-local.exe` 和对应的配置文件，保留原有程序。
 
-[src/tests](src/tests) 包含 C# 检查和使用本机回环地址的 Python 集成测试。已在 Linux 下对 mitmweb 12.3.2 验证登录、实时抓包、Mock、脚本加载顺序、请求头修改、热重载、8080 被占用时切换代理端口和退出后释放端口。代理同步和恢复使用模拟 ADB 测试。尚未在 Windows 和真实雷电实例上验证同步、窗口、系统托盘、通知、隐藏控制台和退出时的进程回收。
+[src/tests](src/tests) 包含 C# 检查和使用本机回环地址的 Python 集成测试。已在 Linux 下对 mitmweb 12.3.2 验证登录、实时抓包、Mock、脚本加载顺序、请求头修改、热重载、默认端口 8080、端口冲突后手动选择其他端口和退出后释放端口。Windows 端口选择窗口、系统托盘、通知、隐藏控制台和退出时的进程回收仍需真机验证。
 
 WebView2 组件的许可与第三方声明见 [LICENSE](docs/LICENSE.txt) 和 [NOTICE](docs/NOTICE.txt)。
