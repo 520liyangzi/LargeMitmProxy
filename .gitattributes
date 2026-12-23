@@ -1,0 +1,14 @@
+# Keep the distributed Windows files byte-identical to the packaged build.
+*.exe binary
+*.dll binary
+*.ico binary
+*.cs -text
+*.cmd -text
+*.config -text
+*.manifest -text
+*.txt -text
+*.svg -text
+*.py text eol=lf
+*.md text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf

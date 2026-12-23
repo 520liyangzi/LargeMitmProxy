@@ -1,0 +1,62 @@
+﻿MitmDesk 1.1  |  Windows 10 / 11 x64
+本机 mitmweb 的独立桌面窗口
+
+第一次使用
+
+1. 若有旧版 MitmDesk，请先关闭旧窗口。若之前从 CMD 启动了 mitmweb，请在原窗口按 Ctrl+C 停止它，避免端口冲突。
+2. 把整个文件夹解压到本地，双击 MitmDesk.exe。请保留旁边的 lib 文件夹和 .exe.config。
+3. 程序优先沿用之前手动选过的路径，然后搜索 PATH 和常用安装目录。若弹出选择框，选你原来用的 mitmweb.exe。路径会自动记住。需要切换时，按住 Shift 再打开程序。
+4. 建议右键 EXE 创建桌面快捷方式或固定到任务栏。不要只把 EXE 单独移走。
+
+加载自己的 Python 脚本
+
+• 启动前设置    按住 Ctrl 双击 MitmDesk.exe，保持按键直至出现“脚本管理”。点击“添加脚本…”，选择自己的 a.py，勾选后点击“保存并启动”。下次正常双击会自动加载。
+• 窗口内设置    打开抓包页面后按 Ctrl+Shift+S，或右键单击窗口标题栏选择“脚本管理”。可一次选择多个文件，也可拖入 .py 文件。勾选启用，上移或下移调整执行顺序，移除只清除列表项。
+• 保存并重启    当前代理会重启，未保存的抓包记录会丢失。也可选“下次启动生效”，让当前会话继续工作。
+• 改脚本内容    在编辑器中保存已加载的 .py 文件，mitmweb 会自动重载。12.3.2 实测约一秒后可用新请求验证。选择不同的文件或调整启用状态时，按上述方法重启生效。
+• 实际参数      每个勾选的文件对应一次 -s，路径支持中文与空格。例如勾选两个文件，会附加 -s "D:\Mock Scripts\a.py" -s "D:\Mock Scripts\b.py"。
+• 原有配置      传入 -s 后，mitmweb 12.3.2 本次运行使用勾选列表替代 config.yaml 中的 scripts。若想同时运行，请把原配置里的脚本也加入列表并勾选。全部取消勾选并重启后，恢复使用原配置。启动器不会改写 config.yaml。
+• 文件与权限    只运行自己信任的脚本。程序保存路径、顺序和勾选状态到 %LOCALAPPDATA%\MitmDesk\scripts-v1.txt。请保留脚本原文件。脚本报错时可在 mitmweb 的事件日志中查看，启动失败时可按住 Ctrl 再打开，取消勾选出错的脚本。
+
+请求头示例
+
+如果已有 a.py 可直接选择原文件。若希望同名请求头始终只有一个值，可以按下面的方法赋值。先将 api.example.test 和 demo 改为对应的测试域名与值，避免影响其他站点。
+
+from mitmproxy import http
+
+def request(flow: http.HTTPFlow) -> None:
+    if flow.request.host == "api.example.test":
+        flow.request.headers["x-router-isolate"] = "demo"
+
+headers.add 会追加同名请求头。os.getenv 只读取当前进程的环境变量，单独调用不会修改请求头。之前仅在某个 CMD 会话中设置的临时变量不会自动传给从桌面双击的程序。
+
+日常操作
+
+• 打开窗口即启动代理。最小化后继续抓包，再次双击会调回窗口。
+• 关闭窗口会停止本次代理。需要保留的抓包记录请先在原版页面中保存。关闭后如果模拟器还指向这个代理，网络请求可能会失败。
+• 使用同一个 Windows 账户、原来的 mitmweb 和配置目录时，模拟器的代理地址、端口、已信任的 CA 通常都可以继续使用。无需重新访问 mitm.it。
+• 复用现有 config.yaml、脚本和证书。默认配置目录为 %USERPROFILE%\.mitmproxy。程序不安装证书，也不修改系统代理。
+• 界面沿用当前安装版本的 mitmweb。后台禁止自动打开浏览器，管理页仅监听 127.0.0.1，代理本身的监听地址和端口沿用原配置。主动点击外部帮助链接时可打开系统浏览器。
+• 随机登录链接由程序读取并在内嵌窗口中使用。已配置固定 web_password 时，请正常登录。独立的 WebView2 隐私会话不会沿用浏览器原有的登录状态，网页的列宽等临时偏好也可能在下次打开时重置。
+
+按需调整
+
+用记事本打开 MitmDesk.exe.config，修改后重新启动。通常不用改动。
+
+• sslInsecure 默认为 true，沿用原命令 mitmweb --ssl-insecure。该选项会关闭对上游服务器 TLS 证书的校验，仅用于受控调试。设为 false 可恢复校验。它不会替模拟器安装或信任 CA。
+• workingDirectory 默认为 %USERPROFILE%。若原来的 Mock 脚本依赖相对路径，请填入以前运行命令的完整工作目录，例如 D:\project\mock。路径中的 & 需要在 XML 中写成 &amp;。
+
+常见问题
+
+找不到程序    本包不包含 mitmproxy。原先通过虚拟环境运行时，请选该环境下的 Scripts\mitmweb.exe。若路径不清楚，可在原先可用的 CMD 中运行 where mitmweb。
+端口被占用    默认代理端口是 8080，管理页面端口是 8081。先检查原先的实例。不要把模拟器的代理端口改成管理页面端口。
+启动超时      启动器需要读取 mitmweb 的启动提示。请检查原配置中的 termlog_verbosity 是否为 info 或 debug，并确认原命令能正常显示 Web server listening at。使用默认配置时无需设置。
+找不到运行时  需要 .NET Framework 4.8 和 Microsoft Edge WebView2 Runtime。若系统提示缺失，请从微软官网下载相应运行时。
+               https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48
+               https://developer.microsoft.com/en-us/microsoft-edge/webview2/
+本机数据      程序路径、窗口位置和独立 WebView2 数据位于 %LOCALAPPDATA%\MitmDesk。删除程序无需删除原有 .mitmproxy 目录。
+
+版本与验证
+
+这是独立制作的未签名启动器，源码、构建脚本和测试示例位于 src。无需自行编译。WebView2 SDK 组件的许可见 docs。
+已在 Linux 中编译 Windows x64 GUI 程序，并用 mitmweb 12.3.2 和 Chromium 验证原版页面登录、实时抓包、本机 Mock 和端口释放。另已验证 -s 加载、请求头修改、脚本顺序和热重载。Windows 真机上的脚本窗口、WebView2 显示、隐藏控制台和关窗回收尚未实测。
