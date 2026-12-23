@@ -110,6 +110,7 @@ namespace MitmDesk {
             Expect(!SessionInfo.SameOrigin(home, "http://127.0.0.1.example.invalid:9081/"), "wrong host");
             Expect(!SessionInfo.SameOrigin(home, "file:///test.txt"), "file navigation");
             CheckTray();
+            EmulatorChecks.Run(Expect);
             LaunchPorts ports = CheckPorts();
             string failure = SessionInfo.Failure("[WinError 10048]", false, ports);
             Expect(failure.Contains("端口被占用") && failure.Contains(ports.Proxy.ToString()) &&

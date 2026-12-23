@@ -20,6 +20,8 @@ __pycache__/
 /mitmweb-path.txt
 /window.txt
 /proxy-port.txt
+/ldplayer-settings.txt*
+/ldplayer-restore.txt*
 /request_header.py
 /mock_demo.py
 /WebView2/
