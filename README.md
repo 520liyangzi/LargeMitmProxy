@@ -1,15 +1,15 @@
-# MitmDesk 1.4
+# MitmDesk 1.5 · Windows 单文件版
 
 MitmDesk 是一个 Windows 桌面启动器。双击并确认代理端口后，它在后台启动本机的 `mitmweb`，用 WebView2 在独立窗口中显示原版抓包页面。启动时无需打开 CMD，也不会新建浏览器标签页。
 
-[下载 Windows x64 压缩包](https://github.com/520liyangzi/LargeMitmProxy/archive/refs/heads/main.zip) · [使用说明与常见问题](使用说明.txt) · [源码](src)
+**[下载 MitmDesk.exe](https://github.com/520liyangzi/LargeMitmProxy/raw/refs/heads/main/MitmDesk.exe)** · [使用说明与常见问题](使用说明.txt) · [源码](src)
 
 ## 快速使用
 
-需要 Windows 10 或 11 x64、[mitmproxy](https://mitmproxy.org/)、[.NET Framework 4.8](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48) 和 [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)。仓库中包含未签名的启动器、配套 DLL 和源码。请先在本机安装 mitmproxy。
+需要 Windows 10 或 11 x64、[mitmproxy](https://mitmproxy.org/)、[.NET Framework 4.8](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48) 和 [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)。已安装这些组件的电脑只需下载 **MitmDesk.exe**。程序复用本机的 mitmweb、脚本和证书，不附带 Python 或 mitmproxy。此 EXE 未做代码签名。
 
 1. 若已有 MitmDesk 或 mitmweb 在运行，请先保存需要的抓包记录并退出旧实例，避免端口冲突。
-2. 完整解压，保留 `MitmDesk.exe.config` 和 `lib` 文件夹，双击 **MitmDesk.exe**。
+2. 把 **MitmDesk.exe** 放在任意本地文件夹，双击启动。无需安装启动器，也无需另存 DLL 或默认配置文件。
 3. 每次启动默认使用代理端口 **8080**，按 **Enter** 或点 **启动抓包** 即可。可手动输入其他端口，仅对本次运行生效。端口被占用时会提示，不会自动切换。
 4. 如果没有自动找到 mitmweb，请选择原来的 `mitmweb.exe`。程序会记住路径。
 5. 模拟器 Wi-Fi 的手动代理填电脑 IP 和端口 **8080**。如本次手动改过端口，请与窗口标题中的端口保持一致。程序不会修改模拟器或 Windows 的代理设置。
@@ -18,7 +18,7 @@ MitmDesk 是一个 Windows 桌面启动器。双击并确认代理端口后，�
 
 > **调试配置**
 >
-> 默认沿用 `--ssl-insecure`，会跳过上游服务器 TLS 证书校验。请仅在受控测试环境使用。在 [MitmDesk.exe.config](MitmDesk.exe.config) 中将 `sslInsecure` 设为 `false`，重新启动即可恢复校验。
+> 默认沿用 `--ssl-insecure`，会跳过上游服务器 TLS 证书校验。请仅在受控测试环境使用。如需恢复校验，可将[可选配置模板](src/MitmDesk.exe.config)保存到 EXE 旁，命名为 `MitmDesk.exe.config`，将 `sslInsecure` 设为 `false` 后重启。旧版同名配置的自定义项也会继续生效。
 
 ## 常用操作
 
@@ -55,10 +55,23 @@ mitmweb --ssl-insecure --no-web-open-browser --web-host 127.0.0.1 --listen-port 
 - **调整脚本列表**时，可选“下次启动生效”或“保存并重启”。重启会清空未保存的抓包记录。
 - **已有配置**中如果设置了 `scripts`，mitmweb 12.3.2 会优先使用本次命令行传入的脚本列表。取消所有勾选并重启即可恢复原配置。
 
+## 单文件版在本机保存什么
+
+- 两个 WebView2 托管组件直接从 EXE 加载。原生加载器和第三方许可自动缓存到 `%LOCALAPPDATA%\MitmDesk\runtime` 下，缺失或损坏时程序会从内嵌资源恢复。
+- 脚本列表、窗口位置、mitmweb 路径和 WebView2 数据继续保存在 `%LOCALAPPDATA%\MitmDesk`。移动 EXE 不会移动这些设置，也不会打包个人脚本。
+- 如果旧版配置里自定义过工作目录或 TLS 校验选项，请保留原配置文件。只用默认设置时可单独复制 EXE。
+
 ## 本地构建和测试
 
-在 Windows 上运行 [src/build-local.cmd](src/build-local.cmd)。它使用 .NET Framework 4.8 的 C# 编译器和仓库中的 WebView2 组件，在仓库根目录生成 `MitmDesk-local.exe` 和对应的配置文件，保留原有程序。
+在 Windows 上运行 [src/build-local.cmd](src/build-local.cmd)。它使用 .NET Framework 4.8 的 C# 编译器和仓库中的 WebView2 组件，在仓库根目录生成独立的 `MitmDesk-local.exe`，保留原有程序。构建所用的 DLL 和默认配置在 [src](src) 目录。
 
 [src/tests](src/tests) 包含 C# 检查和使用本机回环地址的 Python 集成测试。已在 Linux 下对 mitmweb 12.3.2 验证登录、实时抓包、Mock、脚本加载顺序、请求头修改、热重载、默认端口 8080、端口冲突后手动选择其他端口和退出后释放端口。Windows 端口选择窗口、系统托盘、通知、隐藏控制台和退出时的进程回收仍需真机验证。
+
+[单文件检查](src/tests/PortableChecks.cs) 会将 EXE 单独复制到临时目录，验证托管组件解析、默认设置、原生文件内容、缓存复用以及缺失和损坏修复。可在仓库根目录的 Windows 命令提示符中运行。
+
+```bat
+"%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /platform:x64 /out:PortableChecks.exe src\tests\PortableChecks.cs
+PortableChecks.exe MitmDesk.exe
+```
 
 WebView2 组件的许可与第三方声明见 [LICENSE](docs/LICENSE.txt) 和 [NOTICE](docs/NOTICE.txt)。

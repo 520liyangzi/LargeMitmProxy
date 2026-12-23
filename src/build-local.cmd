@@ -7,11 +7,20 @@ if not exist "%COMPILER%" (
   popd
   exit /b 1
 )
-"%COMPILER%" /nologo /codepage:65001 /noconfig /target:winexe /platform:x64 /optimize+ /win32manifest:src\desktop.manifest /win32icon:src\mitmdesk.ico /out:MitmDesk-local.exe /r:System.dll /r:System.Core.dll /r:System.Configuration.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.dll /r:lib\Microsoft.Web.WebView2.Core.dll /r:lib\Microsoft.Web.WebView2.WinForms.dll src\Desktop.cs src\SessionInfo.cs src\NativeSession.cs src\ScriptSet.cs src\ScriptDialog.cs src\LaunchSettings.cs src\PortDialog.cs src\ScriptGuide.cs
+"%COMPILER%" /nologo /codepage:65001 /noconfig /target:winexe /platform:x64 /optimize+ ^
+  /win32manifest:src\desktop.manifest /win32icon:src\mitmdesk.ico /out:MitmDesk-local.exe ^
+  /r:System.dll /r:System.Core.dll /r:System.Configuration.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.dll ^
+  /r:src\lib\Microsoft.Web.WebView2.Core.dll /r:src\lib\Microsoft.Web.WebView2.WinForms.dll ^
+  /resource:src\lib\Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.Core.dll ^
+  /resource:src\lib\Microsoft.Web.WebView2.WinForms.dll,Microsoft.Web.WebView2.WinForms.dll ^
+  /resource:src\lib\WebView2Loader.dll,WebView2Loader.dll ^
+  /resource:src\MitmDesk.exe.config,MitmDesk.exe.config ^
+  /resource:docs\LICENSE.txt,LICENSE.txt /resource:docs\NOTICE.txt,NOTICE.txt ^
+  src\Desktop.cs src\PortableBundle.cs src\SessionInfo.cs src\NativeSession.cs src\ScriptSet.cs ^
+  src\ScriptDialog.cs src\LaunchSettings.cs src\PortDialog.cs src\ScriptGuide.cs
 if errorlevel 1 (
   popd
   exit /b 1
 )
-copy /y MitmDesk.exe.config MitmDesk-local.exe.config >nul
-echo Built MitmDesk-local.exe
+echo Built MitmDesk-local.exe - copy just this file.
 popd

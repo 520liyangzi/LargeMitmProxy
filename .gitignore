@@ -8,6 +8,8 @@
 /bin/
 /MitmDesk-local.exe
 /MitmDesk-local.exe.config
+/MitmDesk.exe.config
+/PortableChecks.exe
 /Checks.exe
 
 # Test caches and local settings

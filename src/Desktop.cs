@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -17,13 +18,12 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("MitmDesk")]
 [assembly: AssemblyProduct("MitmDesk")]
 [assembly: AssemblyDescription("Independent Windows desktop window for an installed mitmweb")]
-[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
 
 namespace MitmDesk {
     internal static class Program {
         internal static readonly string Data = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MitmDesk");
-        internal static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
 
         [STAThread]
         static void Main() {
@@ -32,22 +32,25 @@ namespace MitmDesk {
                 using (var wake = new EventWaitHandle(false, EventResetMode.AutoReset,
                             @"Local\MitmDesk_2088E7B8_1", out first)) {
                     if (!first) { wake.Set(); return; }
+                    PortableBundle.Register();
                     Directory.CreateDirectory(Data);
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false);
-                    Run(wake);
+                    Run(wake, PortableBundle.PrepareNative(Data));
                 }
             } catch (Exception ex) {
-                MessageBox.Show("启动失败，请先完整解压文件夹，并确认 lib 目录与程序在一起。\n\n" +
-                    ex.GetType().Name + "  (0x" + ex.HResult.ToString("X8") + ")",
+                MessageBox.Show("启动失败，请检查用户目录的写入权限及 EXE 是否完整。\n\n" +
+                    ex.Message + "\n" + ex.GetType().Name + "  (0x" + ex.HResult.ToString("X8") + ")",
                     "MitmDesk", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
-        static void Run(EventWaitHandle wake) {
+        // Do not JIT code referencing WebView2 until its resolver is registered.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void Run(EventWaitHandle wake, string loaderDirectory) {
             // Capture launch modifiers before users release them in the port picker.
             Keys modifiers = Control.ModifierKeys;
-            bool loaderSet = false;
+            CoreWebView2Environment.SetLoaderDllFolderPath(loaderDirectory);
             // A fresh launch always asks for a port. Only an in-process script
             // restart reuses the selection without reopening the port picker.
             do {
@@ -57,10 +60,6 @@ namespace MitmDesk {
                     if (dialog.ShowDialog() != DialogResult.OK) return;
                     ports = dialog.Choice;
                     if (dialog.ScriptsEdited) modifiers &= ~Keys.Control;
-                }
-                if (!loaderSet) {
-                    CoreWebView2Environment.SetLoaderDllFolderPath(Path.Combine(Root, "lib"));
-                    loaderSet = true;
                 }
                 bool restart, reopen;
                 do {
@@ -387,12 +386,13 @@ namespace MitmDesk {
             try {
                 string exe = Program.FindMitmweb(this, pick);
                 if (exe == null) { Close(); return; }
-                var wd = Environment.ExpandEnvironmentVariables(ConfigurationManager.AppSettings["workingDirectory"] ?? "%USERPROFILE%");
+                var wd = Environment.ExpandEnvironmentVariables(ConfigurationManager.AppSettings["workingDirectory"] ??
+                    PortableBundle.DefaultSetting("workingDirectory"));
                 if (!Path.IsPathRooted(wd) || !Directory.Exists(wd)) {
-                    Fail("找不到工作目录。请检查 MitmDesk.exe.config 中的 workingDirectory。"); return;
+                    Fail("找不到工作目录，请检查用户目录或自定义配置中的 workingDirectory。"); return;
                 }
                 bool insecure;
-                if (!bool.TryParse(ConfigurationManager.AppSettings["sslInsecure"] ?? "true", out insecure)) {
+                if (!bool.TryParse(ConfigurationManager.AppSettings["sslInsecure"] ?? PortableBundle.DefaultSetting("sslInsecure"), out insecure)) {
                     Fail("请将 MitmDesk.exe.config 中的 sslInsecure 设置为 true 或 false。"); return;
                 }
                 CoreWebView2Environment.GetAvailableBrowserVersionString();
@@ -453,11 +453,11 @@ namespace MitmDesk {
             } catch (IOException ex) {
                 Fail("无法读取本地设置。\n\n" + ex.Message);
             } catch (WebView2RuntimeNotFoundException) {
-                Fail("缺少 Microsoft Edge WebView2 Runtime。请从微软官网安装 Evergreen 运行时，再重新打开。\n\n下载链接见压缩包内的使用说明。");
+                Fail("缺少 Microsoft Edge WebView2 Runtime。请从微软官网安装 Evergreen 运行时，再重新打开。\n\nhttps://developer.microsoft.com/microsoft-edge/webview2/");
             } catch (Win32Exception ex) {
                 Fail("mitmweb 启动失败。\n\nWindows " + ex.NativeErrorCode + "  " + ex.Message);
             } catch (Exception ex) {
-                Fail("初始化失败。请确认完整解压，并已安装 WebView2 运行时。\n\n" + ex.GetType().Name + "  (0x" + ex.HResult.ToString("X8") + ")");
+                Fail("初始化失败。请确认已安装 WebView2 运行时。\n\n" + ex.GetType().Name + "  (0x" + ex.HResult.ToString("X8") + ")");
             }
         }
 
