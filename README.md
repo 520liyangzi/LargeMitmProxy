@@ -1,6 +1,6 @@
-# MitmDesk 1.1
+# MitmDesk 1.2
 
-MitmDesk 是一个 Windows 桌面启动器。双击后，它在后台启动本机的 `mitmweb`，用 WebView2 在独立窗口中显示原版抓包页面。启动时无需打开 CMD，也不会新建浏览器标签页。
+MitmDesk 是一个 Windows 桌面启动器。双击并确认代理端口后，它在后台启动本机的 `mitmweb`，用 WebView2 在独立窗口中显示原版抓包页面。启动时无需打开 CMD，也不会新建浏览器标签页。
 
 [下载 Windows x64 压缩包](https://github.com/520liyangzi/LargeMitmProxy/archive/refs/heads/main.zip) · [使用说明与常见问题](使用说明.txt) · [源码](src)
 
@@ -8,32 +8,47 @@ MitmDesk 是一个 Windows 桌面启动器。双击后，它在后台启动本�
 
 需要 Windows 10 或 11 x64、[mitmproxy](https://mitmproxy.org/)、[.NET Framework 4.8](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48) 和 [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)。仓库中包含未签名的启动器、配套 DLL 和源码。请先在本机安装 mitmproxy。
 
-1. 如果原来的 mitmweb 正在运行，先保存需要的抓包记录并停止旧实例，避免端口冲突。
+1. 若已有 MitmDesk 或 mitmweb 在运行，请先保存需要的抓包记录并退出旧实例，避免端口冲突。
 2. 完整解压，保留 `MitmDesk.exe.config` 和 `lib` 文件夹，双击 **MitmDesk.exe**。
-3. 如果程序没有自动找到 mitmweb，请手动选择原来的 `mitmweb.exe`。选择会保存在当前 Windows 用户的本机目录中。
+3. 每次新启动都要确认**代理端口**。首次预填 **8888**，可改为 1～65535，之后预填上次成功启动的端口。确认时会检查占用情况，冲突时可手动更换或点“推荐可用端口”。取消则不启动代理。
+4. 如果没有自动找到 mitmweb，请选择原来的 `mitmweb.exe`。程序会记住路径。
+5. 将模拟器的代理端口设为选定的值，可在窗口标题和托盘图标上查看。使用原有配置和 CA 时，改端口无需重装证书。程序不修改系统代理。
 
-使用同一账户和原来的 mitmproxy 配置目录时，模拟器通常可沿用之前的代理设置与 CA 证书。程序不修改系统代理，也不自动安装证书。管理页面仅监听 `127.0.0.1`，代理端口沿用 mitmproxy 配置。
+管理页仅监听 `127.0.0.1`，默认用 **8081**，冲突时自动换端口。模拟器请勿使用管理端口。选定的代理端口通过 `--listen-port` 覆盖 `config.yaml` 的 `listen_port`。若在 `mode` 中显式指定了 `@端口`，该模式优先使用自己的端口。
 
-> **调试配置**  
+> **调试配置**
+>
 > 默认沿用 `--ssl-insecure`，会跳过上游服务器 TLS 证书校验。请仅在受控测试环境使用。在 [MitmDesk.exe.config](MitmDesk.exe.config) 中将 `sslInsecure` 设为 `false`，重新启动即可恢复校验。
 
 ## 常用操作
 
 | 操作 | 效果 |
 | --- | --- |
-| 按住 Ctrl 双击程序 | 启动代理前选择 Python 脚本 |
+| 启动设置页 → **脚本管理** | 在启动前添加脚本、勾选和排序，点击“保存选择”后回到端口设置 |
+| 抓包窗口顶部 → **脚本管理** | 调整列表，选择重启或下次启动生效 |
+| **使用指南与示例** | 查看操作说明，复制或导出请求头修改和 Mock 示例 |
+| 按住 Ctrl 双击程序 | 确认端口后打开脚本管理 |
 | Ctrl + Shift + S，或右键单击标题栏选择“脚本管理” | 添加、勾选和排序脚本 |
 | 按住 Shift 双击程序 | 重新选择 mitmweb.exe |
-| 最小化 | 保持代理和抓包运行 |
-| 再次双击程序 | 调回现有窗口 |
-| 关闭窗口 | 停止本次启动的代理，请先保存需要的抓包记录 |
+| 最小化 | 窗口保留在任务栏，代理继续运行 |
+| 点击 **×** 或按 **Alt + F4** | 主窗口收起到系统托盘，抓包和 Mock 继续运行 |
+| 双击托盘图标、右键托盘图标选择“显示主窗口”，或再次打开程序 | 恢复主窗口 |
+| 右键托盘图标或主窗口标题栏，选择 **“退出 MitmDesk”** | 停止本次启动的代理，退出前请保存所需的抓包记录 |
+
+恢复窗口或在脚本管理中“保存并重启”都会沿用当前代理端口。要换端口，请先选择“退出 MitmDesk”，再重新打开程序。
+
+每次启动后首次收起窗口时，MitmDesk 会发送一条 Windows 通知，系统设置可能会将它静音。后台代理异常退出时，程序也会提示。
 
 ### 加载 Mock 或请求修改脚本
 
-在“脚本管理”中点击“添加脚本…”，选择可信的 `.py` 文件并勾选。启动器会记住路径和顺序，每个勾选项对应一个 `-s` 参数。例如选择两个文件后，实际启动命令相当于下面这一行。
+启动设置页和抓包窗口顶部都有 **脚本管理** 和 **使用指南与示例**。窗口收起后，也可以右键单击托盘图标进入脚本管理。
+
+**第一次使用**可先打开指南，选择“修改请求头”或“Mock 接口响应”，点击“另存为 .py”。把示例中的 `api.example.test` 和路径改成自己的测试接口。导出示例不会自动执行。
+
+在“脚本管理”中点“添加脚本”，也可把可信的 `.py` 文件拖进列表。勾选后，启动设置页会显示已选数量，抓包时顶部显示本次传入的脚本数量。启动器会记住路径和顺序，每个勾选项对应一个 `-s` 参数。例如选择两个文件后，实际启动命令相当于下面这一行。
 
 ```bat
-mitmweb --ssl-insecure --no-web-open-browser --web-host 127.0.0.1 -s "D:\Mock Scripts\a.py" -s "D:\Mock Scripts\b.py"
+mitmweb --ssl-insecure --no-web-open-browser --web-host 127.0.0.1 --listen-port 8888 --web-port 8081 -s "D:\Mock Scripts\a.py" -s "D:\Mock Scripts\b.py"
 ```
 
 - **修改脚本内容**时，保存文件后由 mitmweb 自动重载。可以发送一条新请求验证。
@@ -44,6 +59,6 @@ mitmweb --ssl-insecure --no-web-open-browser --web-host 127.0.0.1 -s "D:\Mock Sc
 
 在 Windows 上运行 [src/build-local.cmd](src/build-local.cmd)。它使用 .NET Framework 4.8 的 C# 编译器和仓库中的 WebView2 组件，在仓库根目录生成 `MitmDesk-local.exe` 和对应的配置文件，保留原有程序。
 
-[src/tests](src/tests) 包含 C# 检查和使用本机回环地址的 Python 集成测试。已在 Linux 下对 mitmweb 12.3.2 验证登录、实时抓包、Mock、脚本加载顺序、请求头修改、热重载和端口释放。Windows 原生窗口、隐藏控制台及关窗回收仍需真机验证。
+[src/tests](src/tests) 包含 C# 检查和使用本机回环地址的 Python 集成测试。已在 Linux 下对 mitmweb 12.3.2 验证登录、实时抓包、Mock、脚本加载顺序、请求头修改、热重载、8080 被占用时切换代理端口和退出后释放端口。Windows 端口选择窗口、系统托盘、通知、隐藏控制台和退出时的进程回收仍需真机验证。
 
 WebView2 组件的许可与第三方声明见 [LICENSE](docs/LICENSE.txt) 和 [NOTICE](docs/NOTICE.txt)。

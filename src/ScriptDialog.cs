@@ -17,7 +17,7 @@ namespace MitmDesk {
         const AnchorStyles LeftTop = AnchorStyles.Left | AnchorStyles.Top;
         const AnchorStyles Footer = AnchorStyles.Bottom | AnchorStyles.Right;
 
-        internal ScriptDialog(string settings, List<ScriptEntry> entries, bool running) {
+        internal ScriptDialog(string settings, List<ScriptEntry> entries, bool running, bool beforePort = false) {
             this.settings = settings;
             this.running = running;
             SuspendLayout();
@@ -30,26 +30,35 @@ namespace MitmDesk {
             BackColor = Color.White;
             ForeColor = ink;
             Font = new Font("Microsoft YaHei UI", 9F);
-            ClientSize = new Size(720, 434);
-            MinimumSize = new Size(680, 410);
+            ClientSize = new Size(782, 500);
+            MinimumSize = new Size(716, 462);
             AutoScaleDimensions = new SizeF(96,96);
             AutoScaleMode = AutoScaleMode.Dpi;
-            var heading = Caption("启动脚本", 20, 14, 220, 32, LeftTop);
-            heading.Font = new Font(Font.FontFamily, 14F, FontStyle.Bold);
-            Caption("只添加可信的 .py 文件。mitmweb 会按列表顺序执行勾选的脚本。", 22, 46, 640, 24, LeftTop);
-            ButtonAt("添加脚本…", 22, 82, 114, LeftTop, false, Pick);
-            remove = ButtonAt("移除", 144, 82, 72, LeftTop, false, RemoveSelected);
-            up = ButtonAt("上移", 224, 82, 72, LeftTop, false, delegate { MoveSelected(-1); });
-            down = ButtonAt("下移", 304, 82, 72, LeftTop, false, delegate { MoveSelected(1); });
-            count.SetBounds(450, 82, 248, 32);
+            var banner = new Panel { BackColor = DeskStyle.Navy };
+            banner.SetBounds(0, 0, ClientSize.Width, 86);
+            banner.Anchor = LeftTop | AnchorStyles.Right;
+            Controls.Add(banner);
+            DeskStyle.TextAt(banner, "脚本管理", 22, 10, 360, 36, 15, Color.White, true);
+            DeskStyle.TextAt(banner, "用 Python 修改请求头、替换响应，或直接模拟接口返回。", 24, 46, 495, 28, 9.5F, Color.FromArgb(201, 224, 237), false);
+            var help = DeskStyle.ActionAt(banner, "使用指南与示例", 600, 24, 158, 38, DeskStyle.Mint, DeskStyle.Navy,
+                delegate { DeskStyle.ShowGuide(this); });
+            help.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+            ButtonAt("＋ 添加脚本", 24, 103, 134, LeftTop, true, Pick);
+            up = ButtonAt("上移", 168, 103, 74, LeftTop, false, delegate { MoveSelected(-1); });
+            down = ButtonAt("下移", 250, 103, 74, LeftTop, false, delegate { MoveSelected(1); });
+            remove = ButtonAt("移除", 332, 103, 74, LeftTop, false, RemoveSelected);
+            count.SetBounds(462, 103, 296, 34);
+            count.Font = new Font(Font.FontFamily, 9.5F, FontStyle.Bold);
             count.TextAlign = ContentAlignment.MiddleRight;
             count.ForeColor = accent;
             count.Anchor = AnchorStyles.Right | AnchorStyles.Top;
             Controls.Add(count);
 
-            list.SetBounds(22, 124, 676, 166);
+            list.SetBounds(24, 151, 734, 180);
             list.Anchor = LeftTop | Footer;
             list.View = View.Details;
+            list.Font = new Font(Font.FontFamily, 10F);
+            list.BorderStyle = BorderStyle.FixedSingle;
             list.MultiSelect = false;
             list.HideSelection = false;
             list.CheckBoxes = true;
@@ -65,23 +74,28 @@ namespace MitmDesk {
                 if (e.KeyCode == Keys.Delete) { e.Handled = true; RemoveSelected(sender, e); }
             };
             Controls.Add(list);
-            empty.SetBounds(30, 164, 658, 96);
+            empty.SetBounds(26, 186, 730, 142);
             empty.Anchor = LeftTop | Footer;
             empty.TextAlign = ContentAlignment.MiddleCenter;
-            empty.Text = "点击“添加脚本…”选择文件，也可以把 .py 文件拖到这里。";
-            empty.ForeColor = Color.SlateGray;
+            empty.Font = new Font(Font.FontFamily, 10F, FontStyle.Bold);
+            empty.Text = "点击这里选择 .py 文件，或将文件拖入列表\n\n第一次使用？打开右上角的指南，复制或保存示例脚本。";
+            empty.ForeColor = DeskStyle.Teal;
+            empty.BackColor = DeskStyle.Paper;
+            empty.Cursor = Cursors.Hand;
+            empty.Click += Pick;
             Controls.Add(empty);
             empty.BringToFront();
 
             var bottom = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-            Caption("有勾选时，-s 列表替代 config.yaml 中的 scripts。全部取消勾选后恢复原配置。", 22, 296, 676, 26, bottom);
-            var info = Caption(running ? "重启会清空当前抓包记录。想保留记录，可选“下次启动生效”。"
-                                       : "保存后自动记住选择。下次双击可直接进入抓包页面。", 22, 324, 676, 28, bottom);
+            Caption("仅添加可信脚本。勾选后从上到下运行，编辑已加载的 .py 文件并保存即可自动重载。", 24, 343, 734, 23, bottom);
+            Caption("勾选的列表会替代 config.yaml 中的 scripts。全部取消勾选并重启可恢复原配置。", 24, 368, 734, 23, bottom).ForeColor = DeskStyle.Muted;
+            var info = Caption(running ? "重启会清空未保存的抓包记录。想保留记录，请选“下次启动生效”。"
+                                       : "程序会记住你的选择。移除列表项不会删除原文件。", 24, 393, 734, 24, bottom);
             info.ForeColor = running ? Color.FromArgb(152,80,21) : accent;
-            var cancel = ButtonAt("取消", running ? 344 : 468, 376, 92, Footer, false, delegate { DialogResult = DialogResult.Cancel; });
+            var cancel = ButtonAt("取消", running ? 332 : 514, 442, 94, Footer, false, delegate { DialogResult = DialogResult.Cancel; });
             CancelButton = cancel;
-            if (running) ButtonAt("下次启动生效", 446, 376, 122, Footer, false, delegate { Save(false); });
-            ButtonAt(running ? "保存并重启" : "保存并启动", 578, 376, 120, Footer, true, delegate { Save(true); });
+            if (running) ButtonAt("下次启动生效", 436, 442, 172, Footer, false, delegate { Save(false); });
+            ButtonAt(running ? "保存并重启" : beforePort ? "保存选择" : "保存并启动", 618, 442, 140, Footer, true, delegate { Save(true); });
 
             AllowDrop = true;
             DragEnter += delegate(object sender, DragEventArgs e) {
@@ -108,6 +122,7 @@ namespace MitmDesk {
             var b = new Button { Text = text, FlatStyle = FlatStyle.Flat, Anchor = anchor,
                 BackColor = primary ? accent : Color.White, ForeColor = primary ? Color.White : ink,
                 Cursor = Cursors.Hand };
+            if (primary) b.Font = new Font(Font.FontFamily, 9.5F, FontStyle.Bold);
             b.FlatAppearance.BorderColor = primary ? accent : Color.FromArgb(198,209,218);
             b.SetBounds(x,y,width,34);
             b.Click += handler;
@@ -128,7 +143,7 @@ namespace MitmDesk {
             down.Enabled = idx >= 0 && idx + 1 < list.Items.Count;
             int n = 0;
             foreach (ListViewItem item in list.Items) if (item.Checked) n++;
-            count.Text = n == 0 ? "沿用 mitmweb 原配置" : "已勾选 " + n + " / " + list.Items.Count;
+            count.Text = n == 0 ? "未勾选 · 沿用 mitmweb 配置" : "已勾选 " + n + " / " + list.Items.Count + " 个脚本";
             empty.Visible = list.Items.Count == 0;
         }
 

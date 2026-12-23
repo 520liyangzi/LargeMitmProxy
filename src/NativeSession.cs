@@ -18,7 +18,7 @@ namespace MitmDesk {
             get { return process != IntPtr.Zero && WaitForSingleObject(process, 0) == 258; }
         }
 
-        public void Start(string exe, string directory, bool insecure, string[] scripts) {
+        public void Start(string exe, string directory, bool insecure, LaunchPorts ports, string[] scripts) {
             if (job != IntPtr.Zero) throw new InvalidOperationException();
             if (!Path.IsPathRooted(exe) || !File.Exists(exe)) throw new FileNotFoundException("找不到 mitmweb.exe。");
             // Associate the suspended launcher before it can spawn Python or other children.
@@ -34,7 +34,7 @@ namespace MitmDesk {
             startup.Flags = 1; // STARTF_USESHOWWINDOW
             startup.Show = 0;  // SW_HIDE
             ProcInfo info;
-            var cmd = new StringBuilder("\"" + exe + "\" " + SessionInfo.Arguments(insecure, scripts));
+            var cmd = new StringBuilder("\"" + exe + "\" " + SessionInfo.Arguments(insecure, ports, scripts));
             if (cmd.Length >= 32767) throw new InvalidDataException("脚本路径总长度超出 Windows 限制，请减少脚本或缩短路径。");
             const uint createSuspended = 0x4, createNewConsole = 0x10;
             if (!CreateProcess(exe, cmd, IntPtr.Zero, IntPtr.Zero, false,

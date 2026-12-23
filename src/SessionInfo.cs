@@ -26,11 +26,12 @@ namespace MitmDesk {
                 u.UserInfo.Length == 0;
         }
 
-        internal static string Failure(string screen, bool timeout) {
+        internal static string Failure(string screen, bool timeout, LaunchPorts ports) {
             string s = Ansi.Replace(screen, "").ToLowerInvariant();
             if (s.Contains("10048") || s.Contains("address already in use") ||
                 s.Contains("only one usage") || s.Contains("通常每个套接字地址"))
-                return "监听端口被占用。请先关闭原来 CMD 里运行的 mitmweb，再重新打开。\n\n默认代理端口为 8080，管理页面端口为 8081。启动器不会结束其他程序。";
+                return "监听端口被占用。请重新打开程序并更换端口。\n\n本次选择的代理端口为 " +
+                    ports.Proxy + "，管理页面端口为 " + ports.Web + "。请同时检查配置中是否指定了其他模式端口。";
             if (s.Contains("unrecognized arguments") || s.Contains("no such option"))
                 return "当前 mitmweb 不支持启动参数。请检查选择的程序及版本。";
             if (s.Contains("failed to listen") || s.Contains("permission denied") || s.Contains("10013"))
@@ -42,9 +43,9 @@ namespace MitmDesk {
             return "mitmweb 提前退出。请确认原命令可以正常运行，并检查端口、配置文件和 Mock 脚本路径。\n\n按住 Shift 启动可重新选择 mitmweb.exe。";
         }
 
-        internal static string Arguments(bool insecure, params string[] scripts) {
+        internal static string Arguments(bool insecure, LaunchPorts ports, params string[] scripts) {
             return (insecure ? "--ssl-insecure" : "--no-ssl-insecure") +
-                   " --no-web-open-browser --web-host 127.0.0.1" + ScriptSet.Switches(scripts);
+                   " --no-web-open-browser --web-host 127.0.0.1" + ports.Switches() + ScriptSet.Switches(scripts);
         }
     }
 }

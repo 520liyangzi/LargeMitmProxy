@@ -19,6 +19,9 @@ __pycache__/
 /scripts-v1.txt
 /mitmweb-path.txt
 /window.txt
+/proxy-port.txt
+/request_header.py
+/mock_demo.py
 /WebView2/
 
 # Keep development scripts, traffic and proxy credentials local
