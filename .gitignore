@@ -1,0 +1,39 @@
+# Local build outputs
+.vs/
+.idea/
+*.user
+*.suo
+*.pdb
+/obj/
+/bin/
+/MitmDesk-local.exe
+/MitmDesk-local.exe.config
+/Checks.exe
+
+# Test caches and local settings
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.*
+/scripts-v1.txt
+/mitmweb-path.txt
+/window.txt
+/WebView2/
+
+# Keep development scripts, traffic and proxy credentials local
+/private/
+/local-scripts/
+.mitmproxy/
+*.mitm
+*.mitmproxy
+*.har
+*.pcap
+*.pcapng
+*.log
+*.key
+*.pem
+*.crt
+*.cer
+*.p12
+*.pfx
