@@ -18,7 +18,7 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("MitmDesk")]
 [assembly: AssemblyProduct("MitmDesk")]
 [assembly: AssemblyDescription("Independent Windows desktop window for an installed mitmweb")]
-[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
 
 namespace MitmDesk {
     internal static class Program {
@@ -199,7 +199,9 @@ namespace MitmDesk {
                 Color.FromArgb(38,67,94), Color.White, delegate {
                     if (!loaded || editing || closing || failed) return;
                     editing = true;
-                    try { DeskStyle.ShowGuide(this); } finally { editing = false; }
+                    string file;
+                    try { file = DeskStyle.ShowGuide(this); } finally { editing = false; }
+                    if (file != null) QueueScriptMenu(file);
                 });
             guide.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Controls.Add(toolbar);
@@ -303,7 +305,7 @@ namespace MitmDesk {
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
-        void QueueScriptMenu() {
+        void QueueScriptMenu(string addedFile = null) {
             if (menuRequested || editing || !started || closing || failed || !loaded) return;
             menuRequested = true;
             // WebView2 blocks the browser process in the accelerator handler.
@@ -314,7 +316,7 @@ namespace MitmDesk {
                 editing = true;
                 try {
                     var items = ReadScripts();
-                    using (var dialog = new ScriptDialog(scriptSettings, items, true)) {
+                    using (var dialog = new ScriptDialog(scriptSettings, items, true, addedFile: addedFile)) {
                         var result = dialog.ShowDialog(this);
                         if (result == DialogResult.OK) {
                             RestartRequested = true;
@@ -356,7 +358,7 @@ namespace MitmDesk {
             string description = paths.Length == 0 ? "" : (paths.Length == 1 ?
                 "  ·  -s " + Path.GetFileName(paths[0]) : "  ·  -s × " + paths.Length);
             Text = Caption + description;
-            scriptSummary.Text = paths.Length == 0 ? "修改请求头、Mock 接口响应  ·  Ctrl+Shift+S"
+            scriptSummary.Text = paths.Length == 0 ? "服务隔离、Mock 接口  ·  Ctrl+Shift+S"
                 : "启动脚本 " + paths.Length + " 个  ·  " + Path.GetFileName(paths[0]) + (paths.Length > 1 ? " 等" : "");
             return paths;
         }

@@ -2,6 +2,8 @@
 
 Run on Linux with Python 3.10+ and an installed mitmweb:
     python3 smoke_scripts.py --mitmweb /path/to/mitmweb
+Add --isolation-dir /path/to/exported-fixtures to test the three trusted
+service isolation templates exported by the C# checks for demo007.
 Creates temporary script/config files next to this test. No external requests.
 """
 import argparse
@@ -115,7 +117,21 @@ def request(proxy, port, existing=()):
         conn.close()
 
 
-def run(executable, root, port):
+def check_isolation(executable, root, config, port, directory):
+    for name, expected in [('service_isolation.py', ['demo007']),
+                           ('local.py', ['demo007']), ('other.py', [])]:
+        path = root / name
+        shutil.copyfile(directory / name, path)
+        with backend(executable, root, config, [path]) as proxy:
+            seen = request(proxy, port)
+            check(seen == expected, f'{name} returned {seen!r}, expected {expected!r}')
+            if name == 'service_isolation.py':
+                check(request(proxy, port, ['original']) == ['original', 'demo007'],
+                      'service isolation must append without overwriting existing values')
+        print(f'PASS {name} isolation header on local echo server')
+
+
+def run(executable, root, port, isolation_dir=None):
     conf = root / 'conf'
     conf.mkdir()
     config = conf / 'config.yaml'
@@ -124,6 +140,8 @@ def run(executable, root, port):
     script(b, 'fixture-B')
     script(c, 'fixture-config')
     config.write_text('{}', encoding='utf-8')
+    if isolation_dir is not None:
+        check_isolation(executable, root, config, port, isolation_dir)
     with backend(executable, root, config, [a]) as proxy:
         check(request(proxy, port) == ['fixture-A'], 'single -s did not append the header')
         check(request(proxy, port, ['original']) == ['original', 'fixture-A'],
@@ -158,6 +176,7 @@ def run(executable, root, port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mitmweb', default=shutil.which('mitmweb'))
+    parser.add_argument('--isolation-dir', type=Path, help='trusted C# template fixture directory')
     opts = parser.parse_args()
     if not opts.mitmweb:
         parser.error('supply the --mitmweb path')
@@ -167,7 +186,7 @@ def main():
             worker = threading.Thread(target=origin.serve_forever, daemon=True)
             worker.start()
             try:
-                run(executable, Path(tmp), origin.server_port)
+                run(executable, Path(tmp), origin.server_port, opts.isolation_dir)
             finally:
                 origin.shutdown()
                 worker.join(3)

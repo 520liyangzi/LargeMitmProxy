@@ -17,7 +17,7 @@ if not exist "%COMPILER%" (
   /resource:src\MitmDesk.exe.config,MitmDesk.exe.config ^
   /resource:docs\LICENSE.txt,LICENSE.txt /resource:docs\NOTICE.txt,NOTICE.txt ^
   src\Desktop.cs src\PortableBundle.cs src\SessionInfo.cs src\NativeSession.cs src\ScriptSet.cs ^
-  src\ScriptDialog.cs src\LaunchSettings.cs src\PortDialog.cs src\ScriptGuide.cs
+  src\ScriptDialog.cs src\IsolationScript.cs src\LaunchSettings.cs src\PortDialog.cs src\ScriptGuide.cs
 if errorlevel 1 (
   popd
   exit /b 1

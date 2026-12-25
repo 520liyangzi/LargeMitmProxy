@@ -34,13 +34,14 @@ namespace MitmDesk {
             return button;
         }
 
-        internal static void ShowGuide(IWin32Window owner) {
-            using (var guide = new ScriptGuide()) guide.ShowDialog(owner);
+        internal static string ShowGuide(IWin32Window owner) {
+            using (var guide = new ScriptGuide())
+                return guide.ShowDialog(owner) == DialogResult.OK ? guide.AddedFile : null;
         }
     }
 
     internal sealed class ScriptGuide : Form {
-        // Keep examples scoped to a reserved test host. No sample is loaded automatically.
+        // Generic examples use a reserved test host until the user edits them.
         const string HeaderExample = @"from mitmproxy import http
 
 def request(flow: http.HTTPFlow) -> None:
@@ -56,10 +57,15 @@ def request(flow: http.HTTPFlow) -> None:
             200, b'{""ok"":true}', {""Content-Type"": ""application/json""}
         )
 ";
+        enum Example { Isolation, Header, Mock }
         readonly TextBox code = new TextBox();
-        readonly Button header, mock, copy;
-        readonly Label effect;
-        bool isMock;
+        readonly TextBox employee = new TextBox { MaxLength = 64, AccessibleName = "自己的工号" };
+        readonly TextBox domain = new TextBox { MaxLength = 253, AccessibleName = "测试域名（选填）" };
+        readonly Button isolation, header, mock, copy, export, add;
+        readonly Label description, effect, steps;
+        readonly Panel inputs;
+        Example selected;
+        internal string AddedFile { get; private set; }
 
         internal ScriptGuide() {
             SuspendLayout();
@@ -71,17 +77,28 @@ def request(flow: http.HTTPFlow) -> None:
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
             BackColor = Color.White;
-            ClientSize = new Size(704, 498);
-            DeskStyle.TextAt(this, "用 Python 控制请求与响应", 22, 12, 640, 36, 15, DeskStyle.Navy, true);
-            DeskStyle.TextAt(this, "1   选一个示例，另存为 .py 文件。把示例域名和路径改为自己的测试接口。", 24, 55, 656, 23, 9.5F, DeskStyle.Muted, false);
-            DeskStyle.TextAt(this, "2   在「脚本管理」中添加文件并勾选。启动前保存选择，运行中可选「保存并重启」。", 24, 80, 656, 23, 9.5F, DeskStyle.Muted, false);
-            DeskStyle.TextAt(this, "3   发送一条新请求，在抓包页面查看请求头或响应。后续保存文件会自动重载。", 24, 105, 656, 23, 9.5F, DeskStyle.Muted, false);
-            header = DeskStyle.ActionAt(this, "修改请求头", 24, 143, 132, 34, DeskStyle.Paper, DeskStyle.Teal, delegate { SelectExample(false); });
-            mock = DeskStyle.ActionAt(this, "Mock 接口响应", 164, 143, 150, 34, DeskStyle.Paper, DeskStyle.Teal, delegate { SelectExample(true); });
-            copy = DeskStyle.ActionAt(this, "复制代码", 436, 143, 106, 34, Color.White, DeskStyle.Teal, Copy);
-            DeskStyle.ActionAt(this, "另存为 .py", 550, 143, 130, 34, Color.White, DeskStyle.Teal, Export);
+            ClientSize = new Size(744, 510);
+            isolation = Tab("服务隔离 · 常用", 24, 148, Example.Isolation);
+            header = Tab("修改请求头", 180, 119, Example.Header);
+            mock = Tab("Mock 接口响应", 307, 145, Example.Mock);
+            copy = DeskStyle.ActionAt(this, "复制代码", 494, 18, 102, 36, Color.White, DeskStyle.Teal, Copy);
+            export = DeskStyle.ActionAt(this, "另存为 .py", 604, 18, 116, 36, Color.White, DeskStyle.Teal,
+                delegate { Export(false); });
+            description = DeskStyle.TextAt(this, "", 24, 64, 696, 54, 10.5F, DeskStyle.Navy, true);
+            inputs = new Panel { BackColor = DeskStyle.Paper };
+            inputs.SetBounds(24, 127, 696, 54);
+            Controls.Add(inputs);
+            DeskStyle.TextAt(inputs, "我的工号", 13, 9, 78, 36, 9.5F, DeskStyle.Teal, true);
+            employee.SetBounds(95, 14, 170, 28);
+            DeskStyle.TextAt(inputs, "测试域名（选填）", 288, 9, 136, 36, 9.5F, DeskStyle.Teal, true);
+            domain.SetBounds(427, 14, 255, 28);
+            inputs.Controls.AddRange(new Control[] { employee, domain });
+            employee.TextChanged += delegate { PreviewIsolation(); };
+            domain.TextChanged += delegate { PreviewIsolation(); };
+            steps = DeskStyle.TextAt(this, "", 24, 124, 696, 59, 9.5F, DeskStyle.Muted, false);
+            effect = DeskStyle.TextAt(this, "", 24, 184, 696, 32, 9.5F, DeskStyle.Teal, false);
             var pad = new Panel { BackColor = DeskStyle.Navy, Padding = new Padding(13, 9, 12, 8) };
-            pad.SetBounds(24, 188, 656, 192);
+            pad.SetBounds(24, 222, 696, 204);
             code.Multiline = true;
             code.ReadOnly = true;
             code.WordWrap = false;
@@ -93,23 +110,67 @@ def request(flow: http.HTTPFlow) -> None:
             code.Dock = DockStyle.Fill;
             pad.Controls.Add(code);
             Controls.Add(pad);
-            effect = DeskStyle.TextAt(this, "", 24, 385, 656, 34, 9.5F, DeskStyle.Teal, true);
-            DeskStyle.TextAt(this, "只运行可信脚本。脚本报错时请查看 mitmweb 的事件日志。", 24, 438, 514, 36, 9F, DeskStyle.Muted, false);
-            CancelButton = DeskStyle.ActionAt(this, "关闭指南", 568, 438, 112, 36, DeskStyle.Teal, Color.White, delegate { Close(); });
-            SelectExample(false);
+            DeskStyle.TextAt(this, "请只运行可信脚本。保存选择后，发一条新请求检查结果。", 24, 445, 422, 42, 9F, DeskStyle.Muted, false);
+            CancelButton = DeskStyle.ActionAt(this, "关闭指南", 455, 446, 109, 38, Color.White, DeskStyle.Teal,
+                delegate { DialogResult = DialogResult.Cancel; });
+            add = DeskStyle.ActionAt(this, "保存并添加", 574, 446, 146, 38, DeskStyle.Teal, Color.White,
+                delegate { Export(true); });
+            SelectExample(Example.Isolation);
+            Shown += delegate { employee.Focus(); };
             ResumeLayout(true);
         }
 
-        void SelectExample(bool useMock) {
-            isMock = useMock;
-            code.Text = (isMock ? MockExample : HeaderExample).Replace("\r\n", "\n").Replace("\n", "\r\n");
-            header.BackColor = isMock ? DeskStyle.Paper : DeskStyle.Teal;
-            header.ForeColor = isMock ? DeskStyle.Teal : Color.White;
-            mock.BackColor = isMock ? DeskStyle.Teal : DeskStyle.Paper;
-            mock.ForeColor = isMock ? Color.White : DeskStyle.Teal;
+        Button Tab(string text, int x, int width, Example target) {
+            return DeskStyle.ActionAt(this, text, x, 18, width, 36, DeskStyle.Paper, DeskStyle.Teal,
+                delegate { SelectExample(target); });
+        }
+
+        static void Highlight(Button button, bool on) {
+            button.BackColor = on ? DeskStyle.Teal : DeskStyle.Paper;
+            button.ForeColor = on ? Color.White : DeskStyle.Teal;
+        }
+
+        void SelectExample(Example example) {
+            selected = example;
+            bool isolate = selected == Example.Isolation;
+            bool isMock = selected == Example.Mock;
+            Highlight(isolation, isolate);
+            Highlight(header, selected == Example.Header);
+            Highlight(mock, isMock);
+            inputs.Visible = isolate;
+            steps.Visible = !isolate;
+            if (isolate) {
+                description.Text = "最常用的场景是服务隔离。给请求加上 x-router-isolate 请求头，值填自己的工号。\n支持该规则的网关会把请求转到你的服务实例，实现接口隔离。";
+                PreviewIsolation();
+                if (Visible) employee.Focus();
+            } else {
+                description.Text = isMock
+                    ? "Mock 接口响应\n命中指定域名和 /demo 路径时直接返回 200 和示例 JSON，不请求服务器。"
+                    : "修改请求头\n命中指定域名时写入 X-Demo-Route 请求头，覆盖已有的同名值。";
+                steps.Text = "把示例保存为 .py 文件，用编辑器将 api.example.test 和路径改为自己的测试接口。\n在「脚本管理」勾选并保存。运行中可选「保存并重启」，之后编辑文件会自动重载。";
+                Preview(isMock ? MockExample : HeaderExample, true, "可复制代码、单独导出，或点「保存并添加」将文件加入脚本列表。", false);
+            }
+        }
+
+        void PreviewIsolation() {
+            if (selected != Example.Isolation) return;
+            bool all = string.IsNullOrWhiteSpace(domain.Text);
+            string scope = all ? "未填测试域名，所有经过代理的请求都会携带工号，请仅在受控测试环境使用。"
+                : "仅对填写的主机生效。保存并添加后，在脚本管理里确认勾选并保存。";
+            if (string.IsNullOrWhiteSpace(employee.Text)) {
+                Preview(IsolationScript.Preview, false, "请先填写工号。测试域名留空时，所有经过代理的请求都会携带工号。", true);
+                return;
+            }
+            try { Preview(IsolationScript.Create(employee.Text, domain.Text), true, scope, all); }
+            catch (ArgumentException ex) { Preview(IsolationScript.Preview, false, ex.Message, true); }
+        }
+
+        void Preview(string script, bool valid, string note, bool warn) {
+            copy.Enabled = export.Enabled = add.Enabled = valid;
             copy.Text = "复制代码";
-            effect.Text = isMock ? "命中指定域名与 /demo 路径时直接返回 200 和示例 JSON，请求不会发到服务器。"
-                                 : "命中指定域名时写入 X-Demo-Route 请求头，覆盖已有的同名值。";
+            code.Text = script.Replace("\r\n", "\n").Replace("\n", "\r\n");
+            effect.Text = note;
+            effect.ForeColor = warn ? Color.FromArgb(151, 75, 12) : DeskStyle.Teal;
         }
 
         void Copy(object sender, EventArgs e) {
@@ -119,14 +180,26 @@ def request(flow: http.HTTPFlow) -> None:
             }
         }
 
-        void Export(object sender, EventArgs e) {
-            using (var save = new SaveFileDialog { FileName = isMock ? "mock_demo.py" : "request_header.py",
+        void Export(bool addToList) {
+            if (!export.Enabled) return;
+            string name = selected == Example.Isolation ? "service_isolation.py" :
+                selected == Example.Mock ? "mock_demo.py" : "request_header.py";
+            using (var save = new SaveFileDialog { FileName = name,
                 Filter = "Python 脚本 (*.py)|*.py", DefaultExt = "py", RestoreDirectory = true,
-                OverwritePrompt = true, Title = "保存示例脚本" }) {
+                OverwritePrompt = true, Title = addToList ? "保存并添加到脚本管理" : "保存示例脚本" }) {
                 if (save.ShowDialog(this) != DialogResult.OK) return;
+                if (!ScriptSet.IsScript(save.FileName)) {
+                    MessageBox.Show(this, "请使用 .py 文件名。", "脚本使用指南");
+                    return;
+                }
                 try {
                     File.WriteAllText(save.FileName, code.Text, new UTF8Encoding(false));
-                    effect.Text = "已保存。请先修改测试域名，再到「脚本管理」中添加这个文件。";
+                    if (addToList) {
+                        AddedFile = save.FileName;
+                        DialogResult = DialogResult.OK;
+                    } else {
+                        MessageBox.Show(this, "文件已保存。如需启用，请在「脚本管理」中添加并勾选。", "脚本使用指南");
+                    }
                 } catch (Exception ex) { MessageBox.Show(this, "保存失败。\n\n" + ex.Message, "脚本使用指南"); }
             }
         }

@@ -25,6 +25,7 @@ __pycache__/
 /ldplayer-settings.txt*
 /ldplayer-restore.txt*
 /request_header.py
+service_isolation.py
 /mock_demo.py
 /WebView2/
 

@@ -80,6 +80,35 @@ namespace MitmDesk {
             return ports;
         }
 
+        static void CheckIsolation() {
+            string code = IsolationScript.Create("  demo007 ", "");
+            Expect(code.Contains("flow.request.headers.add(\"x-router-isolate\", \"demo007\")") &&
+                   !code.Contains("YOUR_ID") && !code.Contains("flow.request.host"), "employee ID only");
+            Expect(IsolationScript.Preview.Contains("\"YOUR_ID\""), "no employee in the preview");
+            Expect(IsolationScript.Create("A1", " API.EXAMPLE.TEST ").Contains("host.lower() != \"api.example.test\""),
+                   "optional host normalized for exact match");
+            Expect(IsolationScript.Create("A1", "127.0.0.1").Contains("\"127.0.0.1\""), "IPv4 accepted");
+            foreach (string id in new[] { null, " ", "YOUR_ID", "a b", "a\nb", "a\"b", "a\\b", new string('x',65) }) {
+                bool refused = false;
+                try { IsolationScript.Create(id, ""); } catch (ArgumentException) { refused = true; }
+                Expect(refused, "invalid employee ID refused");
+            }
+            foreach (string host in new[] { "https://example.test", "example.test:80", "a/b", "a\"b", "a\nb", "a..b", "*.example.test" }) {
+                bool refused = false;
+                try { IsolationScript.Create("demo007", host); } catch (ArgumentException) { refused = true; }
+                Expect(refused, "invalid domain refused");
+            }
+        }
+
+        // Export only test fixtures into a fresh directory for smoke_scripts.py.
+        static void ExportIsolation(string directory) {
+            if (Directory.Exists(directory)) throw new IOException("Choose a new fixture directory.");
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "service_isolation.py"), IsolationScript.Create("demo007", ""));
+            File.WriteAllText(Path.Combine(directory, "local.py"), IsolationScript.Create("demo007", "127.0.0.1"));
+            File.WriteAllText(Path.Combine(directory, "other.py"), IsolationScript.Create("demo007", "api.example.test"));
+        }
+
         public static int Main(string[] args) {
             if (args.Length > 0 && args[0] == "screen") {
                 // Compare in memory, without printing the session URL or persisting credentials.
@@ -109,6 +138,8 @@ namespace MitmDesk {
             Expect(!SessionInfo.SameOrigin(home, "http://user@127.0.0.1:9081/"), "userinfo");
             Expect(!SessionInfo.SameOrigin(home, "http://127.0.0.1.example.invalid:9081/"), "wrong host");
             Expect(!SessionInfo.SameOrigin(home, "file:///test.txt"), "file navigation");
+            CheckIsolation();
+            if (args.Length == 2 && args[0] == "--export-isolation") ExportIsolation(args[1]);
             CheckTray();
             LaunchPorts ports = CheckPorts();
             string failure = SessionInfo.Failure("[WinError 10048]", false, ports);

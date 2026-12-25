@@ -17,7 +17,7 @@ namespace MitmDesk {
         const AnchorStyles LeftTop = AnchorStyles.Left | AnchorStyles.Top;
         const AnchorStyles Footer = AnchorStyles.Bottom | AnchorStyles.Right;
 
-        internal ScriptDialog(string settings, List<ScriptEntry> entries, bool running, bool beforePort = false) {
+        internal ScriptDialog(string settings, List<ScriptEntry> entries, bool running, bool beforePort = false, string addedFile = null) {
             this.settings = settings;
             this.running = running;
             SuspendLayout();
@@ -39,9 +39,12 @@ namespace MitmDesk {
             banner.Anchor = LeftTop | AnchorStyles.Right;
             Controls.Add(banner);
             DeskStyle.TextAt(banner, "脚本管理", 22, 10, 360, 36, 15, Color.White, true);
-            DeskStyle.TextAt(banner, "用 Python 修改请求头、替换响应，或直接模拟接口返回。", 24, 46, 495, 28, 9.5F, Color.FromArgb(201, 224, 237), false);
+            DeskStyle.TextAt(banner, "最常用的是服务隔离。打开指南，填工号即可生成隔离脚本。", 24, 46, 495, 28, 9.5F, Color.FromArgb(201, 224, 237), false);
             var help = DeskStyle.ActionAt(banner, "使用指南与示例", 600, 24, 158, 38, DeskStyle.Mint, DeskStyle.Navy,
-                delegate { DeskStyle.ShowGuide(this); });
+                delegate {
+                    string file = DeskStyle.ShowGuide(this);
+                    if (file != null) AddFiles(new[] { file });
+                });
             help.Anchor = AnchorStyles.Right | AnchorStyles.Top;
             ButtonAt("＋ 添加脚本", 24, 103, 134, LeftTop, true, Pick);
             up = ButtonAt("上移", 168, 103, 74, LeftTop, false, delegate { MoveSelected(-1); });
@@ -78,7 +81,7 @@ namespace MitmDesk {
             empty.Anchor = LeftTop | Footer;
             empty.TextAlign = ContentAlignment.MiddleCenter;
             empty.Font = new Font(Font.FontFamily, 10F, FontStyle.Bold);
-            empty.Text = "点击这里选择 .py 文件，或将文件拖入列表\n\n第一次使用？打开右上角的指南，复制或保存示例脚本。";
+            empty.Text = "点击这里选择 .py 文件，或将文件拖入列表\n\n服务隔离？点右上角「使用指南与示例」，填工号后点「保存并添加」。";
             empty.ForeColor = DeskStyle.Teal;
             empty.BackColor = DeskStyle.Paper;
             empty.Cursor = Cursors.Hand;
@@ -106,7 +109,11 @@ namespace MitmDesk {
                 if (files != null) AddFiles(files);
             };
             foreach (var entry in entries) AddRow(entry.FileName, entry.Enabled);
-            Shown += delegate { FitColumns(); UpdateButtons(); };
+            Shown += delegate {
+                FitColumns();
+                if (addedFile != null) AddFiles(new[] { addedFile });
+                UpdateButtons();
+            };
             ResumeLayout(true);
             UpdateButtons();
         }

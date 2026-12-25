@@ -45,12 +45,15 @@ namespace MitmDesk {
             card.SetBounds(26, 179, 464, 122);
             Controls.Add(card);
             DeskStyle.TextAt(card, "Python 脚本", 15, 10, 236, 29, 12, Color.White, true);
-            DeskStyle.TextAt(card, "自动改请求头、改响应或 Mock 接口。", 16, 45, 294, 25, 9.5F, Color.FromArgb(201,224,237), false);
+            DeskStyle.TextAt(card, "填工号做服务隔离，也可 Mock 接口。", 16, 45, 294, 25, 9.5F, Color.FromArgb(201,224,237), false);
             scriptState = DeskStyle.TextAt(card, "", 16, 79, 284, 28, 9.5F, DeskStyle.Mint, true);
             RefreshScripts();
             DeskStyle.ActionAt(card, "脚本管理", 312, 18, 134, 40, DeskStyle.Mint, DeskStyle.Navy, EditScripts);
             DeskStyle.ActionAt(card, "使用指南与示例", 312, 68, 134, 36, Color.FromArgb(38, 67, 94), Color.White,
-                delegate { DeskStyle.ShowGuide(this); });
+                delegate {
+                    string file = DeskStyle.ShowGuide(this);
+                    if (file != null) OpenScripts(file);
+                });
             var start = MakeButton("启动抓包", 346, 326, 144, 2, true);
             start.Click += delegate {
                 string error;
@@ -88,7 +91,9 @@ namespace MitmDesk {
             }
         }
 
-        void EditScripts(object sender, EventArgs e) {
+        void EditScripts(object sender, EventArgs e) { OpenScripts(null); }
+
+        void OpenScripts(string addedFile) {
             try {
                 List<ScriptEntry> entries;
                 try { entries = ScriptSet.Load(settings); }
@@ -97,7 +102,7 @@ namespace MitmDesk {
                         MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
                     entries = new List<ScriptEntry>();
                 }
-                using (var edit = new ScriptDialog(settings, entries, false, true)) {
+                using (var edit = new ScriptDialog(settings, entries, false, true, addedFile)) {
                     if (edit.ShowDialog(this) == DialogResult.OK) ScriptsEdited = true;
                 }
                 RefreshScripts();
